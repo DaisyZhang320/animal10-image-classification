@@ -75,7 +75,7 @@ steps = [
 
 本次实验选出的四个模型是**ResNet-34、ResNet-50、RegNetY-3.2GF和EfficientNetV2-S**。测试时，四个模型按各自在验证集上选定的推理方式，对同一张图分别输出10类概率。融合时取四个模型对同一类别给出的平均概率，即每组概率乘以0.25后按类别相加。融合后概率最高的类别就是预测结果。
 
-![四模型等权集成结构图](docs/four_model_ensemble.png)
+![四模型等权集成结构图](docs/results/four_model_ensemble.png)
 
 测试代码从 `best_blend["weights"]` 读取已选定的成员和权重。`sum(dim=0)` 沿模型维度求和，`argmax(dim=1)` 为每张图选出概率最高的类别。完整实现见 [test_candidates.py](test_candidates.py#L85-L125)。
 
