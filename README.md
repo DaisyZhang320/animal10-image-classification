@@ -71,15 +71,21 @@ steps = [
 
 选定各模型的最佳检查点后，先比较每个模型的两种推理方式。**单视图**直接使用中心裁剪图的Softmax概率。**双视图**分别计算中心裁剪图及其水平翻转图的Softmax概率，再取平均。双视图在验证集上严格提高正确数时才启用，持平时采用单视图。计算见 [test_scratch.py](test_scratch.py#L14-L38)，选择规则见 [test_candidates.py](test_candidates.py#L54-L68)。
 
-接着使用各模型在验证集上选定的概率，比较2～5个模型的等权组合。双模型组合还比较权重 `0.75/0.25` 和 `0.25/0.75`。各模型对同一类别的概率做加权求和，取最大概率对应的类别。验证集正确数相同时，集成优先采用成员较少的方案。只有最佳集成的验证正确数超过最佳单模型时，才将集成选为最终方案。搜索过程见 [test_candidates.py](test_candidates.py#L69-L82)。
+接着在验证集上比较由2～5个模型组成的等权组合。对每组双模型，还比较权重 `0.75/0.25` 和 `0.25/0.75`。验证集正确数相同时，优先选成员较少的集成。只有最佳集成的验证正确数超过最佳单模型时，才将集成选为最终方案。搜索过程见 [test_candidates.py](test_candidates.py#L69-L82)。
+
+本次实验选出的四个模型是**ResNet-34、ResNet-50、RegNetY-3.2GF和EfficientNetV2-S**。测试时，四个模型按各自在验证集上选定的推理方式，对同一张图分别输出10类概率。融合时取四个模型对同一类别给出的平均概率，即每组概率乘以0.25后按类别相加。融合后概率最高的类别就是预测结果。
+
+![四模型等权集成结构图](docs/four_model_ensemble.png)
+
+测试代码从 `best_blend["weights"]` 读取已选定的成员和权重。`sum(dim=0)` 沿模型维度求和，`argmax(dim=1)` 为每张图选出概率最高的类别。完整实现见 [test_candidates.py](test_candidates.py#L85-L125)。
 
 ```python
-def score(probabilities, labels, weights):
-    probabilities = torch.stack([probabilities[name] * weight for name, weight in weights.items()]).sum(dim=0)
-    return int((probabilities.argmax(dim=1) == labels).sum())
+predictions["ensemble"] = torch.stack([
+    test_probabilities[name] * weight for name, weight in best_blend["weights"].items()
+]).sum(dim=0).argmax(dim=1)
 ```
 
-本次实验选出**ResNet-34、ResNet-50、RegNetY-3.2GF、EfficientNetV2-S**，每个模型的权重均为0.25。配置确定后，测试脚本统计五个单模型和该集成的结果，并保存逐图预测，便于比较同一张图由哪些模型判对。测试实现见 [test_candidates.py](test_candidates.py#L85-L125)。
+测试脚本同时保存五个单模型和集成方案的逐图预测，便于比较不同模型的判对和误判情况。
 
 ## 3. 实验结果与分析
 
@@ -150,11 +156,11 @@ data/
 以下命令均在仓库根目录执行。
 
 ```bash
-# ImageNet-1K微调，输出到 outputs/pretrained/
+# ImageNet-1K微调，输出到outputs/pretrained/
 python train.py
 python test.py
 
-# 随机初始化，输出到 outputs/scratch/
+# 随机初始化，输出到outputs/scratch/
 python -c "from train import main; main(pretrained=False)"
 python -c "from test import main; main(pretrained=False)"
 ```
